@@ -5,7 +5,7 @@ root=Path(__file__).resolve().parents[1]
 dest=root/'dist'
 if dest.exists():shutil.rmtree(dest)
 dest.mkdir()
-for name in ('index.html','404.html','robots.txt','sitemap.xml'):
+for name in ('index.html','404.html','robots.txt','sitemap.xml','_headers'):
     shutil.copy2(root/name,dest/name)
 for name in ('assets','guides','docs','directory','tools','privacy','affiliate-disclosure'):
     shutil.copytree(root/name,dest/name,ignore=shutil.ignore_patterns('.gitkeep'))

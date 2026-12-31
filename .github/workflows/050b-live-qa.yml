@@ -1,0 +1,64 @@
+name: 050B live production verification
+on:
+  push:
+    branches: [050b-live-qa]
+permissions:
+  contents: read
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Browser setup
+        run: |
+          python3 -m pip install playwright
+          python3 -m playwright install --with-deps chromium
+      - name: Exact GAFRAZ production files and browser interactions
+        run: |
+          python3 scripts/build_resources.py
+          python3 scripts/check_site.py
+          python3 scripts/package_site.py > /tmp/manifest.json
+          python3 - <<'PY'
+          import json,hashlib,urllib.request,concurrent.futures
+          manifest=json.load(open('/tmp/manifest.json'))['sha256']
+          expected={k:v for k,v in manifest.items() if k!='_headers'}
+          def check(pair):
+            path,sha=pair;url='https://gafraz.com/'+(path.removesuffix('index.html') if path.endswith('index.html') else path)
+            with urllib.request.urlopen(url,timeout=25) as r:
+              got=hashlib.sha256(r.read()).hexdigest();h={k:r.headers.get(k) for k in ['X-Content-Type-Options','Referrer-Policy','X-Frame-Options','Permissions-Policy']}
+              return {'path':path,'status':r.status,'hash_match':got==sha,'headers':h,'cf_ray':r.headers.get('cf-ray')}
+          with concurrent.futures.ThreadPoolExecutor(max_workers=6) as e:rows=list(e.map(check,expected.items()))
+          print('GAFRAZ LIVE MANIFEST',json.dumps(rows))
+          assert all(r['status']==200 and r['hash_match'] and all(r['headers'].values()) for r in rows)
+          PY
+          sed "s@executable_path='/usr/bin/chromium',@@" scripts/browser_qa.py > scripts/browser_qa_ci.py
+          python3 scripts/browser_qa_ci.py https://gafraz.com > /tmp/gafraz-live.json
+          python3 - <<'PY'
+          import json
+          r=json.load(open('/tmp/gafraz-live.json'))
+          print('GAFRAZ LIVE BROWSER',json.dumps({'pages':len(r['pages']),'errors':r['errors'],'interactions':r['interactions']}))
+          PY
+      - name: Live Zara priority pages
+        run: |
+          python3 - <<'PY'
+          import json
+          from playwright.sync_api import sync_playwright
+          paths=['/guides/new-york-luggage-storage','/guides/new-york-airport-transfers','/blog/hidden-car-rental-costs','/blog/usa-canada-esim']
+          rows=[];errors=[]
+          with sync_playwright() as p:
+            b=p.chromium.launch(args=['--no-sandbox','--disable-dev-shm-usage'])
+            for w in [320,390,1440]:
+              ctx=b.new_context(viewport={'width':w,'height':900});page=ctx.new_page();err=[];req=[]
+              page.on('pageerror',lambda e:err.append(str(e)));page.on('console',lambda e:err.append(e.text) if e.type=='error' else None);page.on('request',lambda r:req.append(r.url))
+              for path in paths:
+                err.clear();req.clear();r=page.goto('https://deals.gafraz.com'+path,wait_until='load',timeout=25000);page.evaluate("Promise.all([...document.images].map(i=>{i.loading='eager';return i.decode().catch(()=>null)}))")
+                d=page.evaluate("({width:document.documentElement.scrollWidth,viewport:innerWidth,h1:document.querySelectorAll('h1').length,canonical:document.querySelector('link[rel=canonical]').href,images:[...document.images].map(i=>({loaded:i.complete&&i.naturalWidth>0})),affiliate:document.querySelectorAll('a[rel~=sponsored]').length})");q={'path':path,'status':r.status,'errors':list(err),'external':[u for u in req if not u.startswith('https://deals.gafraz.com/') and not u.startswith('data:')],**d};rows.append(q)
+                if r.status!=200 or d['width']>w or d['h1']!=1 or err or q['external'] or not all(i['loaded'] for i in d['images']) or d['affiliate']!=1 or d['canonical']!='https://deals.gafraz.com'+path:errors.append(q)
+              ctx.close()
+            b.close()
+          print('ZARA LIVE BROWSER',json.dumps({'rows':rows,'errors':errors}))
+          assert not errors,errors
+          PY

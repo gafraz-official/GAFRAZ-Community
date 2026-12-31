@@ -1,31 +1,69 @@
-name: 049F-R1 one-time browser QA
+name: 049F-R1 production verification
 on:
   push:
     branches: [049f-r1-browser-qa]
 permissions:
   contents: read
 jobs:
-  browser-qa:
+  verify-production:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 9
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Rebuild and verify candidate
+      - name: Rebuild exact public manifest
         run: |
           python3 scripts/build_resources.py
-          python3 scripts/check_site.py
-          node scripts/test_resources.cjs
-          python3 scripts/package_site.py
-          python3 -c 'import json; from pathlib import Path; m=json.loads(Path("dist/public-manifest.json").read_text()) if Path("dist/public-manifest.json").exists() else None; print(m)'
+          python3 scripts/package_site.py > /tmp/gafraz-manifest.json
+      - name: Compare public production bytes and HTTP responses
+        run: |
+          python3 - <<'PY'
+          import urllib.request, urllib.error, json, hashlib, time
+          m=json.load(open('/tmp/gafraz-manifest.json'))['sha256']
+          base='https://gafraz.com'
+          def check(url):
+              req=urllib.request.Request(url, headers={'User-Agent':'GAFRAZ-Release-QA/049F-R1','Accept-Encoding':'identity','Cache-Control':'no-cache'})
+              try: res=urllib.request.urlopen(req,timeout=18)
+              except urllib.error.HTTPError as ex: res=ex
+              with res:
+                  body=res.read()
+                  return {'url':url,'final_url':res.geturl(),'status':res.status,'bytes':len(body),'sha256':hashlib.sha256(body).hexdigest(),'cf_ray':res.headers.get('CF-Ray'),'content_type':res.headers.get('Content-Type'),'x_robots':res.headers.get('X-Robots-Tag'),'robots_sitemap_present':b'Sitemap: https://gafraz.com/sitemap.xml' in body,'body_has_noindex':b'noindex' in body.lower()}
+          for attempt in range(25):
+              try:
+                  home=check(base+'/')
+                  print('Production wait attempt',attempt+1,home['status'],home['sha256'],flush=True)
+                  if home['status']==200 and home['sha256']==m['index.html']:break
+              except Exception as ex: print(str(ex),flush=True)
+              time.sleep(8)
+          else: raise RuntimeError('Expected production homepage did not become live')
+          rows=[]
+          for path,digest in m.items():
+              route='/' if path=='index.html' else '/'+path.removesuffix('index.html') if path.endswith('/index.html') else '/'+path
+              try:
+                  r=check(base+route);r.update({'path':path,'expected_sha256':digest,'match':r['sha256']==digest});rows.append(r)
+              except Exception as e: rows.append({'path':path,'error':str(e),'match':False})
+          extras=[]
+          for domain in ['https://www.gafraz.com','https://gafraz-community.gafraz-official.workers.dev']:
+              for route,path in [('/','index.html'),('/sitemap.xml','sitemap.xml')]:
+                  try:
+                      r=check(domain+route);r.update({'expected_sha256':m[path],'match':r['sha256']==m[path]});extras.append(r)
+                  except Exception as ex: extras.append({'url':domain+route,'error':str(ex),'match':False})
+          missing=check(base+'/gafraz-release-qa-unknown-049f-r1/')
+          missing.update({'expected_sha256':m['404.html'],'match':missing['sha256']==m['404.html']})
+          print('PRODUCTION_EVIDENCE_BEGIN')
+          print(json.dumps({'public_files':rows,'alternate_hosts':extras,'unknown_path':missing},indent=2))
+          print('PRODUCTION_EVIDENCE_END')
+          bad=[r for r in rows if not(r.get('status')==200 and r.get('match')) and not(r['path']=='robots.txt' and r.get('status')==200 and r.get('robots_sitemap_present')) and not(r['path']=='404.html' and r.get('status') in (200,404) and r.get('match'))]
+          assert not bad, bad
+          assert all(r.get('status')==200 and r.get('match') for r in extras),extras
+          assert missing['status']==404 and missing['match'], missing
+          PY
       - name: Install standard Playwright Chromium
         run: |
           python3 -m pip install playwright
           python3 -m playwright install --with-deps chromium
-      - name: Run existing browser QA harness
+      - name: Browser QA against actual production
         run: |
-          python3 -m http.server 8765 --directory dist >/tmp/gafraz-http.log 2>&1 &
-          sleep 1
           sed -i "s@executable_path='/usr/bin/chromium',@@" scripts/browser_qa.py
-          python3 scripts/browser_qa.py http://127.0.0.1:8765
+          python3 scripts/browser_qa.py https://gafraz.com

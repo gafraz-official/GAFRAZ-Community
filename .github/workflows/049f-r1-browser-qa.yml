@@ -1,0 +1,31 @@
+name: 049F-R1 one-time browser QA
+on:
+  push:
+    branches: [049f-r1-browser-qa]
+permissions:
+  contents: read
+jobs:
+  browser-qa:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Rebuild and verify candidate
+        run: |
+          python3 scripts/build_resources.py
+          python3 scripts/check_site.py
+          node scripts/test_resources.cjs
+          python3 scripts/package_site.py
+          python3 -c 'import json; from pathlib import Path; m=json.loads(Path("dist/public-manifest.json").read_text()) if Path("dist/public-manifest.json").exists() else None; print(m)'
+      - name: Install standard Playwright Chromium
+        run: |
+          python3 -m pip install playwright
+          python3 -m playwright install --with-deps chromium
+      - name: Run existing browser QA harness
+        run: |
+          python3 -m http.server 8765 --directory dist >/tmp/gafraz-http.log 2>&1 &
+          sleep 1
+          sed -i "s@executable_path='/usr/bin/chromium',@@" scripts/browser_qa.py
+          python3 scripts/browser_qa.py http://127.0.0.1:8765

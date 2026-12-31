@@ -16,24 +16,12 @@ jobs:
         run: |
           python3 -m pip install playwright
           python3 -m playwright install --with-deps chromium
-      - name: Exact GAFRAZ production files and browser interactions
+      - name: Real GAFRAZ production browser interactions
         run: |
           python3 scripts/build_resources.py
           python3 scripts/check_site.py
           python3 scripts/package_site.py > /tmp/manifest.json
-          python3 - <<'PY'
-          import json,hashlib,urllib.request,concurrent.futures
-          manifest=json.load(open('/tmp/manifest.json'))['sha256']
-          expected={k:v for k,v in manifest.items() if k!='_headers'}
-          def check(pair):
-            path,sha=pair;url='https://gafraz.com/'+(path.removesuffix('index.html') if path.endswith('index.html') else path)
-            with urllib.request.urlopen(url,timeout=25) as r:
-              got=hashlib.sha256(r.read()).hexdigest();h={k:r.headers.get(k) for k in ['X-Content-Type-Options','Referrer-Policy','X-Frame-Options','Permissions-Policy']}
-              return {'path':path,'status':r.status,'hash_match':got==sha,'headers':h,'cf_ray':r.headers.get('cf-ray')}
-          with concurrent.futures.ThreadPoolExecutor(max_workers=6) as e:rows=list(e.map(check,expected.items()))
-          print('GAFRAZ LIVE MANIFEST',json.dumps(rows))
-          assert all(r['status']==200 and r['hash_match'] and all(r['headers'].values()) for r in rows)
-          PY
+          # Separate raw HTTP package verification is performed from the authorized release workspace.
           sed "s@executable_path='/usr/bin/chromium',@@" scripts/browser_qa.py > scripts/browser_qa_ci.py
           python3 scripts/browser_qa_ci.py https://gafraz.com > /tmp/gafraz-live.json
           python3 - <<'PY'

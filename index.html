@@ -8,21 +8,26 @@
     content="width=device-width, initial-scale=1.0"
   >
 
-  <title>
-    GAFRAZ Community Edition — Security Intelligence Platform
-  </title>
+  <title>GAFRAZ Community Edition Beta 2 | Linux Security Assessment</title>
 
   <meta
     name="description"
-    content="GAFRAZ Community Edition is a Linux desktop application for authorized reconnaissance and security assessment."
+    content="Download GAFRAZ Community Edition 1.0 Beta 2 for authorized Linux reconnaissance, review release documentation and explore technical IT buying guides."
   >
 
   <meta name="theme-color" content="#07111f">
+  <link rel="canonical" href="https://gafraz.com/">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="GAFRAZ Community Edition Beta 2">
+  <meta property="og:description" content="Authorized security assessment for Linux with technical buying guides and documentation.">
+  <meta property="og:url" content="https://gafraz.com/">
+  <meta property="og:image" content="https://gafraz.com/assets/optimized/community-banner.webp">
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"GAFRAZ Community Edition","softwareVersion":"1.0.0b2","operatingSystem":"64-bit Linux","applicationCategory":"SecurityApplication","url":"https://gafraz.com/","description":"Compiled Linux desktop application for authorized domain and URL reconnaissance.","publisher":{"@type":"Organization","name":"GAFRAZ","url":"https://gafraz.com/"}}</script>
 
   <link
     rel="icon"
-    type="image/png"
-    href="assets/GAFRAZ_App_Icon_Transparent.png"
+    type="image/webp"
+    href="/assets/optimized/icon.webp"
   >
 
   <style>
@@ -365,8 +370,8 @@
     .visual-glow {
       position: absolute;
 
-      width: 360px;
-      height: 360px;
+      width: min(360px, 100%);
+      aspect-ratio: 1;
 
       border-radius: 50%;
 
@@ -935,11 +940,35 @@
       }
 
     }
+  
+    a:focus-visible { outline:3px solid #ffdf83; outline-offset:4px; }
+    .skip-link { position:absolute; left:12px; top:-110px; padding:12px; background:#fff; color:#050b14; z-index:9999; }
+    .skip-link:focus { top:8px; }
+    .resource-section { padding-block:45px; }
+    .resource-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr)); gap:16px; }
+    .resource-card { background:#101d2c; border:1px solid #31475e; border-radius:16px; padding:21px; display:block; }
+    .resource-card h3 { color:#9de7ff; font-size:1.12rem; margin:0 0 8px; }
+    .resource-card p { color:#c5d4e6; margin:0; }
+    .resource-card:hover { border-color:#9de7ff; }
+    .resource-link { color:#9de7ff; text-decoration:underline; text-underline-offset:3px; }
+    .checksum, .file-info { overflow-wrap:anywhere; }
+    .footer-links { flex-wrap:wrap; }
+    @media(max-width:1100px) { .nav-links { gap:13px; flex-wrap:wrap; } }
+    @media(max-width:850px) {
+      nav { flex-wrap:wrap; gap:4px; padding-block:8px; }
+      .nav-links { flex:1 1 100%; gap:0 14px; }
+      .nav-links a.resource-nav { display:inline-flex; align-items:center; min-height:44px; }
+      .nav-links .nav-download { min-height:44px; display:inline-flex; align-items:center; }
+      .resource-section { padding-block:35px; }
+      h1 { font-size:clamp(2.4rem,7vw,3.5rem); overflow-wrap:anywhere; }
+    }
+    @media(prefers-reduced-motion:reduce) { *, *::before, *::after { scroll-behavior:auto!important; animation:none!important; transition:none!important; } }
   </style>
 </head>
 
 
 <body>
+  <a class="skip-link" href="#main">Skip to content</a>
 
   <!-- =======================================================
        HEADER
@@ -949,18 +978,18 @@
 
     <div class="container">
 
-      <nav>
+      <nav aria-label="Main navigation">
 
         <a
           class="brand"
-          href="#"
+          href="/"
           aria-label="GAFRAZ home"
         >
 
           <img
             class="brand-logo"
-            src="assets/GAFRAZ_App_Icon_Transparent.png"
-            alt="GAFRAZ official shield"
+            src="/assets/optimized/icon.webp" width="96" height="96"
+            alt=""
           >
 
           <span class="brand-name">
@@ -976,9 +1005,11 @@
             Features
           </a>
 
-          <a href="#scope">
-            Beta Scope
-          </a>
+          <a href="#scope">Beta Scope</a>
+          <a href="/guides/" class="resource-nav">Guides</a>
+          <a href="/docs/" class="resource-nav">Docs</a>
+          <a href="/directory/" class="resource-nav">Directory</a>
+          <a href="/tools/" class="resource-nav">Tools</a>
 
           <a href="#downloads">
             Downloads
@@ -1008,7 +1039,7 @@
   </header>
 
 
-  <main>
+  <main id="main">
 
     <!-- =====================================================
          HERO
@@ -1027,17 +1058,8 @@
         </div>
 
 
-        <h1>
-
-          See More.<br>
-
-          Know More.<br>
-
-          <span class="gradient-text">
-            Secure More.
-          </span>
-
-        </h1>
+        <h1>GAFRAZ Community Edition</h1>
+        <p class="tagline">See More. Know More. Secure More.</p>
 
 
         <p class="hero-copy">
@@ -1092,7 +1114,7 @@
 
         <img
           class="official-hero-logo"
-          src="assets/GAFRAZ_App_Icon_Transparent.png"
+          src="/assets/optimized/shield.webp" width="512" height="512" fetchpriority="high"
           alt="GAFRAZ official GZ shield"
         >
 
@@ -1106,6 +1128,16 @@
       </div>
 
     </section>
+    <section class="container resource-section" aria-labelledby="resources-heading">
+      <div class="section-head"><div class="eyebrow">GAFRAZ resources</div><h2 id="resources-heading">Technical guides and purchasing tools</h2><p>Practical, independent IT guidance alongside Community Edition. No sponsored listings or affiliate tracking.</p></div>
+      <div class="resource-grid">
+        <a href="/guides/" class="resource-card"><h3>Technical buying guides</h3><p>Hosting, backup, cybersecurity, networking and IT operations.</p></a>
+        <a href="/docs/" class="resource-card"><h3>Community Edition docs</h3><p>Release integrity, Beta 2 scope and support.</p></a>
+        <a href="/directory/" class="resource-card"><h3>Product and service directory</h3><p>Search official technical options and documentation.</p></a>
+        <a href="/tools/" class="resource-card"><h3>Comparison tools</h3><p>Compare total cost, estimate switch/PoE needs and check readiness.</p></a>
+      </div>
+    </section>
+
 
 
     <!-- =====================================================
@@ -1374,7 +1406,7 @@
         <div class="community-brand-panel">
 
           <img
-            src="assets/GAFRAZ_Community_Edition_Banner.png"
+            src="/assets/optimized/community-banner.webp" width="1440" height="480"
             alt="GAFRAZ Community Edition"
             loading="lazy"
           >
@@ -1606,9 +1638,8 @@
         <div class="checksum-box">
 
 
-          <h3>
-            SHA256 Verification
-          </h3>
+          <h3>SHA256 Verification</h3>
+          <p><a class="resource-link" href="https://github.com/gafraz-official/GAFRAZ-Community/releases/download/v1.0.0b2/GAFRAZ-1.0.0b2-SHA256SUMS.txt">Official SHA256SUMS file</a> · <a class="resource-link" href="/docs/install-verify/">How to verify your download</a></p>
 
 
           <strong>
@@ -1704,7 +1735,7 @@
 
           <img
             class="cta-logo"
-            src="assets/GAFRAZ_App_Icon_Transparent.png"
+            src="/assets/optimized/shield.webp" width="512" height="512"
             alt="GAFRAZ"
             loading="lazy"
           >
@@ -1787,6 +1818,7 @@
 
 
       <div class="footer-links">
+        <a href="/guides/">Guides</a><a href="/docs/">Docs</a><a href="/privacy/">Privacy</a><a href="/affiliate-disclosure/">Affiliate disclosure</a>
 
 
         <a

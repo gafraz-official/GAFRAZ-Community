@@ -1,0 +1,107 @@
+name: 050B isolated dual-site QA
+on:
+  push:
+    branches: [050b-browser-qa]
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          path: gafraz
+      - uses: actions/checkout@v4
+        with:
+          repository: secreteye8080/zara-picks
+          ref: 4603c1af026559b1ebce73d7145b646636c9fecc
+          fetch-depth: 0
+          persist-credentials: false
+          path: zara
+      - name: Install browser
+        run: |
+          python3 -m pip install playwright
+          python3 -m playwright install --with-deps chromium
+      - name: Build and static preservation
+        run: |
+          cd gafraz
+          python3 scripts/build_resources.py
+          python3 scripts/check_site.py
+          node scripts/test_resources.cjs
+          python3 scripts/package_site.py
+          cd ../zara
+          git diff --name-only d6329b97b66d055ebbc14b9800d8074b2118dcac HEAD
+          python3 - <<'PY'
+          import re,subprocess
+          from pathlib import Path
+          paths=['guides/new-york-luggage-storage.html','guides/new-york-airport-transfers.html','blog/hidden-car-rental-costs.html','blog/usa-canada-esim.html']
+          changed=subprocess.check_output(['git','diff','--name-only','d6329b97b66d055ebbc14b9800d8074b2118dcac','HEAD'],text=True).splitlines()
+          assert set(changed)==set(paths),changed
+          for path in paths:
+            before=subprocess.check_output(['git','show','d6329b97b66d055ebbc14b9800d8074b2118dcac:'+path],text=True); after=Path(path).read_text()
+            sponsored=lambda s:re.findall(r'<a\b[^>]*rel="[^"]*sponsored[^"]*"[^>]*>',s)
+            assert sponsored(before)==sponsored(after) and sponsored(before),path
+            assert 'discovercars.com/?a_' not in after.lower(),path
+            print('Unchanged exact sponsored anchor:',path,len(sponsored(after)))
+          print('Only four editorial files changed; all sponsored anchors identical')
+          PY
+      - name: Browser compatibility and baseline
+        run: |
+          cat > server.py <<'PY'
+          from http.server import ThreadingHTTPServer,SimpleHTTPRequestHandler
+          from pathlib import Path
+          import sys
+          from functools import partial
+          class H(SimpleHTTPRequestHandler):
+            def end_headers(self):
+              for line in (Path(sys.argv[1])/'_headers').read_text().splitlines():
+                if line.startswith('  ') and ':' in line:
+                  k,v=line.strip().split(':',1);self.send_header(k,v.strip())
+              super().end_headers()
+            def translate_path(self,path):
+              target=super().translate_path(path)
+              return target+'.html' if not Path(target).exists() and Path(target+'.html').exists() else target
+          ThreadingHTTPServer(('127.0.0.1',int(sys.argv[2])),partial(H,directory=sys.argv[1])).serve_forever()
+          PY
+          python3 server.py gafraz/dist 8765 > /tmp/gserver.log 2>&1 &
+          python3 server.py zara 8766 > /tmp/zserver.log 2>&1 &
+          sed "s@executable_path='/usr/bin/chromium',@@" gafraz/scripts/browser_qa.py > gafraz/scripts/browser_qa_ci.py
+          python3 gafraz/scripts/browser_qa_ci.py http://127.0.0.1:8765 > /tmp/gafraz-qa.json
+          python3 - <<'PY'
+          import json
+          r=json.load(open('/tmp/gafraz-qa.json'))
+          print('GAFRAZ browser cases:',len(r['pages']),'errors:',len(r['errors']),'interactive viewports:',len(r['interactions']))
+          PY
+          python3 - <<'PY'
+          import json
+          from playwright.sync_api import sync_playwright
+          paths=['/guides/new-york-luggage-storage','/guides/new-york-airport-transfers','/blog/hidden-car-rental-costs','/blog/usa-canada-esim']
+          rows=[];errors=[]
+          with sync_playwright() as p:
+            b=p.chromium.launch(args=['--no-sandbox','--disable-dev-shm-usage'])
+            for w in [320,390,1440]:
+              ctx=b.new_context(viewport={'width':w,'height':900});page=ctx.new_page();err=[];req=[]
+              page.on('pageerror',lambda e:err.append(str(e)));page.on('console',lambda e:err.append(e.text) if e.type=='error' else None);page.on('request',lambda r:req.append(r.url))
+              for path in paths:
+                err.clear();req.clear();r=page.goto('http://127.0.0.1:8766'+path,wait_until='load');page.evaluate("Promise.all([...document.images].map(i=>{i.loading='eager';return i.decode().catch(()=>null)}))")
+                d=page.evaluate("({width:document.documentElement.scrollWidth,viewport:innerWidth,h1:document.querySelectorAll('h1').length,canonical:document.querySelector('link[rel=canonical]').href,images:[...document.images].map(i=>({loaded:i.complete&&i.naturalWidth>0})),affiliate:document.querySelectorAll('a[rel~=sponsored]').length})");q={'path':path,'status':r.status,'errors':list(err),'external':[u for u in req if not u.startswith('http://127.0.0.1:8766') and not u.startswith('data:')],**d};rows.append(q)
+                if r.status!=200 or d['width']>w or d['h1']!=1 or err or q['external'] or not all(i['loaded'] for i in d['images']) or d['affiliate']!=1 or d['canonical']!='https://deals.gafraz.com'+path:errors.append(q)
+              ctx.close()
+            # Baseline real public measurement, no outbound merchant navigation.
+            measurements=[]
+            for u in ['https://gafraz.com/','https://gafraz.com/guides/hosting-domain-costs/','https://gafraz.com/guides/networking-equipment/','https://deals.gafraz.com/']:
+              try:
+                ctx=b.new_context(viewport={'width':390,'height':844});page=ctx.new_page()
+                page.route('**/*',lambda route:route.continue_() if route.request.url.startswith(('https://gafraz.com/','https://deals.gafraz.com/','data:')) else route.abort())
+                response=page.goto(u,wait_until='load',timeout=25000)
+                timing=page.evaluate("() => {let n=performance.getEntriesByType('navigation')[0];return {ttfb_ms:Math.round(n.responseStart),dom_content_loaded_ms:Math.round(n.domContentLoadedEventEnd),load_ms:Math.round(n.loadEventEnd),fcp_ms:Math.round(performance.getEntriesByName('first-contentful-paint')[0]?.startTime||0)}}")
+                measurements.append({'url':u,'status':response.status,**timing})
+                ctx.close()
+              except Exception as e:measurements.append({'url':u,'error':str(e)})
+            b.close()
+          print('ZARA browser evidence',json.dumps({'rows':rows,'errors':errors}))
+          print('PUBLIC LAB BASELINE',json.dumps(measurements))
+          assert not errors,errors
+          PY
